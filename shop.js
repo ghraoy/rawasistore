@@ -504,14 +504,18 @@ function checkoutHtml() {
       <label class="field"><span>العنوان</span><input name="address" required autocomplete="street-address" placeholder="المنطقة، أقرب نقطة دالة" value="${esc(b.address || '')}"></label>
       <label class="field"><span>حسابك بالانستقرام <small>اختياري</small></span><input name="ig" dir="ltr" placeholder="@" value="${esc(b.ig || '')}"></label>
       <label class="field"><span>ملاحظة <small>اختياري</small></span><textarea name="note" rows="2" placeholder="مثلاً: هدية، تغليف خاص…"></textarea></label>
+      <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
       <div class="sum">
         <div><span>القطع (${t.count})</span><b>${money(t.items)}</b></div>
         <div><span>التوصيل</span><b>${money(t.fee)}</b></div>
         <div class="sum-total"><span>المجموع</span><b>${money(t.total)}</b></div>
       </div>
       <p class="form-err" id="coErr" role="alert" hidden></p>
-      <button class="btn btn-buy wide" type="submit">${icon('ig', 18)}<span>جهّز رسالة الحجز</span></button>
-      <p class="hint">الحجز يتم بدايركت الانستقرام. نجهّز لك رسالة فيها قطعك ومعلوماتك، وأنت ترسلها لنا.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>
+      ${state.data.store.orderUrl
+        ? `<button class="btn btn-buy wide" type="submit" id="coBtn">${icon('check', 18)}<span>ثبّت الطلب</span></button>
+      <p class="hint">طلبك يوصلنا مباشرة وينحجز إلك، ونتواصل وياك على رقمك حتى نأكده.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>`
+        : `<button class="btn btn-buy wide" type="submit">${icon('ig', 18)}<span>جهّز رسالة الحجز</span></button>
+      <p class="hint">الحجز يتم بدايركت الانستقرام. نجهّز لك رسالة فيها قطعك ومعلوماتك، وأنت ترسلها لنا.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>`}
     </form>
   </div>`;
 }
@@ -546,6 +550,21 @@ function doneHtml() {
   const o = lastOrder;
   if (!o) return cartHtml();
   const s = state.data.store;
+  if (o.sent) {
+    return `<div class="sheet sheet-side" role="dialog" aria-modal="true" aria-labelledby="doneT">
+    <div class="side-head"><h2 id="doneT">وصلنا طلبك ✓</h2><button type="button" class="close" data-close aria-label="إغلاق">${icon('x', 22)}</button></div>
+    <div class="side-scroll done done-ok">
+      <div class="ok-badge">${icon('check', 30)}</div>
+      <p class="ok-no">رقم طلبك <b>#${esc(o.no)}</b></p>
+      <p>انحجزت القطع إلك. راح نتواصل وياك على رقم <b dir="ltr">${esc(o.phone)}</b> حتى نأكد الطلب ونرتب التوصيل.</p>
+      ${o.changed?.length ? `<p class="warn">تعدّلت كمية: ${esc(o.changed.join('، '))} حسب المتوفر.</p>` : ''}
+      <div class="sum"><div class="sum-total"><span>المجموع مع التوصيل</span><b>${money(o.total)}</b></div></div>
+      <pre class="order-text" tabindex="0">${esc(o.text)}</pre>
+      <p class="hint">${esc(s.orderNote || '')} إذا تحب تتواصل ويانا أسرع، راسلنا بالدايركت.</p>
+      <div class="send-row"><a class="btn btn-line" href="https://ig.me/m/${esc(s.instagram || 'rawaas_y')}" target="_blank" rel="noopener">${icon('ig', 18)}<span>@${esc(s.instagram || 'rawaas_y')}</span></a><button type="button" class="btn-text" data-close>رجوع للمتجر</button></div>
+    </div>
+  </div>`;
+  }
   return `<div class="sheet sheet-side" role="dialog" aria-modal="true" aria-labelledby="doneT">
     <div class="side-head"><h2 id="doneT">باقي خطوة وحدة</h2><button type="button" class="close" data-close aria-label="إغلاق">${icon('x', 22)}</button></div>
     <div class="side-scroll done">
@@ -810,6 +829,33 @@ function bind() {
     write(LS.buyer, { name: buyer.name, phone, gov: buyer.gov, address: buyer.address, ig: buyer.ig });
     const ref = 'R' + Date.now().toString(36).slice(-5).toUpperCase();
     const text = orderText(buyer, ref);
+    const url = state.data.store.orderUrl;
+    if (url) {
+      const btn = $('#coBtn');
+      if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'جاري الإرسال…'; }
+      try {
+        const items = cartTotals().lines.map((l) => ({ id: l.p.id, qty: Math.min(l.qty, l.p.max) }));
+        const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ref, items, website: buyer.website || '', customer: { name: buyer.name, phone, gov: buyer.gov, address: buyer.address, ig: buyer.ig, note: buyer.note } }) });
+        const r = await res.json();
+        if (!r.ok) throw Object.assign(new Error(r.error || 'ما وصل الطلب'), { shown: true });
+        lastOrder = { sent: true, ref, no: r.no, total: r.total, changed: r.changed || [], phone, text, at: new Date().toISOString() };
+        const hist = read(LS.orders, []);
+        hist.unshift({ ref, no: r.no, at: lastOrder.at, total: r.total });
+        write(LS.orders, hist.slice(0, 20));
+        state.cart = [];
+        saveCart();
+        location.hash = '#/done';
+        return;
+      } catch (ex) {
+        if (btn) { btn.disabled = false; btn.querySelector('span').textContent = 'ثبّت الطلب'; }
+        if (ex.shown) {
+          err.textContent = ex.message;
+          err.hidden = false;
+          return;
+        }
+        // ما وصل (انترنت أو خلل): نرجع لطريقة الدايركت حتى ما يضيع الطلب
+      }
+    }
     const copied = await copy(text);
     lastOrder = { ref, text, copied, at: new Date().toISOString() };
     const hist = read(LS.orders, []);

@@ -354,3 +354,10 @@ a.quick { text-decoration: none; }
 .p-total { color: var(--ink-2); font-size: 15px; margin-top: -2px; }
 .p-total b { color: var(--ink); font-size: 17px; }
 .tier-on { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+
+.hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.done-ok { text-align: center; }
+.done-ok .ok-badge { width: 64px; height: 64px; margin: 8px auto 6px; border-radius: 50%; display: grid; place-items: center; background: #E1EFE2; color: #2F6B3A; }
+.done-ok .ok-no { font-size: 18px; margin: 4px 0 10px; }
+.done-ok .ok-no b { font-size: 22px; }
+.done-ok .order-text, .done-ok .hint { text-align: start; }
