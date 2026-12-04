@@ -262,6 +262,90 @@ function topbar() {
   $('#topbar').innerHTML = msg ? `<div class="topbar">${cd ? icon('clock', 16) : ''}<span>${msg}</span></div>` : '';
 }
 
+// ---------- مؤثرات الواجهة (مثل موقع الغدير) ----------
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function heroWords() {
+  return (state.data?.categories || []).slice(0, 8);
+}
+function heroSlides() {
+  const first = heroPick();
+  const rest = products().filter((p) => p.imgs?.length && p.status !== 'out' && p !== first && (p.feat || p.hot || p.isNew));
+  const more = products().filter((p) => p.imgs?.length && p.status !== 'out' && p !== first && !rest.includes(p));
+  return [first, ...rest, ...more].filter(Boolean).slice(0, 6);
+}
+let fxTimers = [];
+let fxShown = false; // الظهور التدريجي والعدّاد بس بأول فتحة، مو مع كل تحديث للصفحة
+function enhance() {
+  fxTimers.forEach(clearInterval);
+  fxTimers = [];
+  const still = calm();
+  // كلمة تتبدل بالعنوان
+  const sw = $('#swap');
+  const words = heroWords();
+  if (sw && words.length > 1 && !still) {
+    let i = 0;
+    fxTimers.push(setInterval(() => {
+      sw.classList.add('out');
+      setTimeout(() => { i = (i + 1) % words.length; sw.textContent = words[i]; sw.classList.remove('out'); }, 350);
+    }, 2200));
+  }
+  // صور البطل تتبدل بنعومة مع اسم القطعة
+  const media = $('.hero-media');
+  const imgs = media ? [...media.querySelectorAll('.hero-img')] : [];
+  const slides = heroSlides();
+  if (imgs.length > 1 && !still) {
+    let k = 0;
+    fxTimers.push(setInterval(() => {
+      imgs[k].classList.remove('on');
+      k = (k + 1) % imgs.length;
+      imgs[k].classList.add('on');
+      const p = slides[k];
+      if (!p) return;
+      media.href = `#/p/${encodeURIComponent(p.id)}`;
+      media.setAttribute('aria-label', p.name);
+      const n = $('#heroName'), pr = $('#heroPrice');
+      if (n) n.textContent = p.name;
+      if (pr) pr.innerHTML = money(p.price);
+    }, 4200));
+  }
+  const first = !fxShown && !!$('.hero');
+  if (first) fxShown = true;
+  // الأرقام تعدّ لفوگ
+  if (!still && first) document.querySelectorAll('[data-count]').forEach((b) => {
+    const to = Number(b.dataset.count) || 0;
+    let t0 = null;
+    const step = (t) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / 1200); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+  // البطاقات تظهر بنعومة وانت تنزل
+  const items = document.querySelectorAll('#main .card, #main .cat, #main .sec-head, #main .steps li, #main .fact');
+  if (!still && first && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('in');
+      io.unobserve(e.target);
+    }), { rootMargin: '0px 0px -8% 0px' });
+    items.forEach((el, i) => { el.classList.add('rv'); el.style.setProperty('--d', `${(i % 4) * 70}ms`); io.observe(el); });
+  }
+}
+
+// دائرة "شوف" تلحق الماوس فوق صور القطع
+function setupCursor() {
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches || calm()) return;
+  const cur = document.createElement('div');
+  cur.className = 'cur';
+  cur.setAttribute('aria-hidden', 'true');
+  cur.textContent = 'شوف';
+  document.body.appendChild(cur);
+  addEventListener('mousemove', (e) => {
+    cur.style.setProperty('--x', e.clientX + 'px');
+    cur.style.setProperty('--y', e.clientY + 'px');
+    const over = e.target.closest?.('.card-media a, .hero-media, .cat-img');
+    cur.classList.toggle('on', !!over && !e.target.closest('button'));
+  }, { passive: true });
+  document.addEventListener('mouseleave', () => cur.classList.remove('on'));
+}
+
 function homeHtml() {
   const d = state.data;
   const s = d.store || {};
@@ -276,13 +360,15 @@ function homeHtml() {
   const heroHtml = `<section class="hero" aria-labelledby="heroTitle">
       <div class="hero-text">
         <h1 id="heroTitle" class="hero-title">${esc(s.tagline || s.name || 'متجر رواسي')}</h1>
+        ${heroWords().length > 1 ? `<p class="hero-swap" aria-hidden="true">قطع <span class="swap" id="swap">${esc(heroWords()[0])}</span> مختارة لبيتك</p>` : ''}
         <p class="hero-tag">${esc(s.about || '')}</p>
         <div class="hero-cta"><a class="btn btn-buy" href="#all" data-scroll="all">تصفّح القطع</a>${s.instagram ? `<a class="btn btn-line" href="https://instagram.com/${esc(s.instagram)}" target="_blank" rel="noopener">${icon('ig', 18)}<span>@${esc(s.instagram)}</span></a>` : ''}</div>
-        <p class="hero-meta"><span><b>${available}</b> قطعة متوفرة</span>${s.deliveryNote ? `<span>${esc(s.deliveryNote)}</span>` : ''}</p>
+        <p class="hero-meta"><span><b data-count="${available}">${available}</b> قطعة متوفرة</span><span><b data-count="${(d.categories || []).length}">${(d.categories || []).length}</b> أقسام</span>${s.deliveryNote ? `<span>${esc(s.deliveryNote)}</span>` : ''}</p>
       </div>
       <a class="hero-media" ${hero ? `href="#/p/${encodeURIComponent(hero.id)}" aria-label="${esc(hero.name)}"` : 'aria-hidden="true" tabindex="-1"'}>
-        ${hero ? photo(hero, { eager: true, cls: 'hero-img' }) : '<div class="hero-img img-empty"></div>'}
-        ${hero ? `<span class="hero-pill"><b>${esc(hero.name)}</b><span>${money(hero.price)}</span></span>` : ''}
+        ${hero ? photo(hero, { eager: true, cls: 'hero-img on' }) : '<div class="hero-img img-empty"></div>'}
+        ${heroSlides().slice(1).map((p) => photo(p, { cls: 'hero-img' })).join('')}
+        ${hero ? `<span class="hero-pill"><b id="heroName">${esc(hero.name)}</b><span id="heroPrice">${money(hero.price)}</span></span>` : ''}
       </a>
     </section>`;
 
@@ -328,9 +414,11 @@ function homeHtml() {
     }).join('')}
   </div></section>` : '';
 
+  const mq = cats.length > 1 ? `<div class="mq" aria-hidden="true"><div>${[0, 1].map(() => cats.map((c) => `<span>${esc(c)}</span><i>✦</i>`).join('')).join('')}</div></div>` : '';
   if (browsing) return allSec;
   return [
     heroHtml,
+    mq,
     catTiles,
     drop.length ? section('drop', esc(d.drop.name || 'النزلة الحالية'), d.drop.endsAt && countdown(d.drop.endsAt) ? `تنتهي بعد ${countdown(d.drop.endsAt)}. الحجز حسب الأسبقية.` : 'كمية محدودة، والحجز حسب الأسبقية.', grid(drop)) : '',
     fresh.length >= 3 ? section('new', 'وصل حديثاً', '', rail(fresh)) : '',
@@ -377,6 +465,7 @@ function renderMain() {
   }
   if (!state.data) return;
   main.innerHTML = homeHtml() + footerHtml();
+  enhance();
 }
 
 function renderAll() {
@@ -885,6 +974,7 @@ function bind() {
     }
   });
 
+  setupCursor();
   window.addEventListener('hashchange', onRoute);
   // نحدّث الكميات لما يرجع الزبون للصفحة، وكل دقيقتين وهو فاتحها.
   document.addEventListener('visibilitychange', () => {

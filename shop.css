@@ -362,3 +362,29 @@ a.quick { text-decoration: none; }
 .done-ok .ok-no b { font-size: 22px; }
 .done-ok .order-text, .done-ok .hint { text-align: start; }
 .done-ok .dm-big { margin: 14px 0 6px; font-size: 16px; }
+
+/* ---------- مؤثرات (مثل موقع الغدير) ---------- */
+.hero-swap { font: 600 clamp(18px, 2.2vw, 24px)/1.4 var(--display); color: var(--ink-2); margin-top: -4px; }
+.swap { display: inline-block; min-width: 3.2ch; color: var(--accent); transition: opacity .35s, transform .35s; }
+.swap.out { opacity: 0; transform: translateY(.25em); }
+.hero-media .hero-img { opacity: 0; transform: scale(1.06); transition: opacity 1.1s ease, transform 6s ease-out; }
+.hero-media .hero-img.on { opacity: 1; transform: scale(1); }
+a.hero-media:hover .hero-img.on { transform: scale(1.03); }
+.hero-pill b, .hero-pill span { transition: opacity .3s; }
+
+.mq { overflow: hidden; margin-top: 12px; padding-block: 14px; border-block: 1px solid var(--line); direction: ltr; }
+.mq > div { display: flex; align-items: center; gap: 2.2rem; width: max-content; animation: mq 38s linear infinite; }
+.mq:hover > div { animation-play-state: paused; }
+.mq span { direction: rtl; white-space: nowrap; font: 600 clamp(20px, 3vw, 32px)/1.2 var(--display); color: var(--ink); }
+.mq span:nth-of-type(even) { color: transparent; -webkit-text-stroke: 1px var(--muted); }
+.mq i { font-style: normal; color: var(--accent); font-size: 18px; }
+@keyframes mq { to { transform: translateX(-50%); } }
+
+.rv { opacity: 0; transform: translateY(18px); transition: opacity .6s ease var(--d, 0ms), transform .6s cubic-bezier(.2,.7,.2,1) var(--d, 0ms); }
+.rv.in { opacity: 1; transform: none; }
+.card-media img, .cat-img img { transition: transform .8s cubic-bezier(.2,.7,.2,1); }
+.card:hover .card-media img, .cat:hover .cat-img img { transform: scale(1.06); }
+
+.cur { position: fixed; top: 0; left: 0; z-index: 80; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font: 600 14px var(--display); pointer-events: none; opacity: 0; transform: translate(var(--x, 0), var(--y, 0)) scale(.4); transition: opacity .2s, transform .12s ease-out; }
+.cur.on { opacity: .92; transform: translate(var(--x, 0), var(--y, 0)) scale(1); }
+@media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; } .mq > div { animation: none; } .hero-media .hero-img { transform: none; } }
