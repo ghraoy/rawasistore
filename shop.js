@@ -71,6 +71,8 @@ async function load({ silent = false } = {}) {
     if (!res.ok) throw new Error(res.status === 404 ? 'empty' : 'HTTP ' + res.status);
     const data = await res.json();
     const changed = !state.data || state.data.updatedAt !== data.updatedAt;
+    // سعر مكتوب بالاختصار (0.5 = 500 دينار)
+    for (const p of data.products || []) { const x = Number(p.price); if (x > 0 && x < 1000 && !Number.isInteger(x)) p.price = Math.round(x * 1000); }
     state.data = data;
     state.error = '';
     lastFetch = Date.now();
@@ -281,12 +283,13 @@ function enhance() {
   const still = calm();
   // كلمة تتبدل بالعنوان
   const sw = $('#swap');
-  const words = heroWords();
-  if (sw && words.length > 1 && !still) {
+  if (sw && sw.children.length > 1 && !still) {
     let i = 0;
+    const w = sw.children;
     fxTimers.push(setInterval(() => {
-      sw.classList.add('out');
-      setTimeout(() => { i = (i + 1) % words.length; sw.textContent = words[i]; sw.classList.remove('out'); }, 350);
+      w[i].classList.remove('on');
+      i = (i + 1) % w.length;
+      w[i].classList.add('on');
     }, 2200));
   }
   // صور البطل تتبدل بنعومة مع اسم القطعة
@@ -313,6 +316,7 @@ function enhance() {
   // الأرقام تعدّ لفوگ
   if (!still && first) document.querySelectorAll('[data-count]').forEach((b) => {
     const to = Number(b.dataset.count) || 0;
+    b.style.minWidth = b.getBoundingClientRect().width + 'px';
     let t0 = null;
     const step = (t) => { if (!t0) t0 = t; const k = Math.min(1, (t - t0) / 1200); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
@@ -327,6 +331,266 @@ function enhance() {
     }), { rootMargin: '0px 0px -8% 0px' });
     items.forEach((el, i) => { el.classList.add('rv'); el.style.setProperty('--d', `${(i % 4) * 70}ms`); io.observe(el); });
   }
+}
+
+// ---------- مؤثرات من موقع الغدير: البوابة، العرض الدوّار، المدار، الجدار، التبويب الزجاجي، الأصوات ----------
+let gateOpen = (() => {
+  try {
+    return !location.hash.replace('#', '') && innerHeight >= 560 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch { return false; }
+})();
+const pick = (n, f = () => true) => products().filter((p) => p.imgs?.length && p.status !== 'out' && f(p)).slice(0, n);
+
+function spotlightPicks() {
+  const seen = new Set();
+  const out = [];
+  for (const p of [...pick(12, (p) => p.feat || p.hot), ...pick(12, (p) => p.isNew), ...pick(12)]) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push(p);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+function spotlightHtml() {
+  const list = spotlightPicks();
+  if (list.length < 3) return '';
+  return `<section class="sec spot" aria-labelledby="spotT"><div class="sec-head ctr"><p class="eyebrow">مختارات رواسي</p><h2 id="spotT">قطع تستاهل نظرة</h2></div>
+    <div class="feat" id="feat">${list.map((p) => `<div class="fi"><a class="ftile" href="#/p/${encodeURIComponent(p.id)}" draggable="false">
+      <img class="bk" src="${esc(imgUrl(p.imgs[0]))}" alt="" loading="lazy" decoding="async" draggable="false">
+      <img class="pic" src="${esc(imgUrl(p.imgs[0]))}" alt="${esc(p.name)}" loading="lazy" decoding="async" draggable="false">
+      <span class="fcap"><b>${esc(p.name)}</b><span>${money(p.price)}</span></span></a></div>`).join('')}</div>
+    <div class="fnav"><button type="button" class="farr prev" aria-label="السابق"></button><div class="fdots">${list.map((_, i) => `<button type="button" aria-label="${i + 1}"></button>`).join('')}</div><button type="button" class="farr next" aria-label="التالي"></button></div>
+  </section>`;
+}
+function orbitHtml() {
+  const list = pick(8);
+  if (list.length < 5) return '';
+  const s = state.data?.store || {};
+  const sentence = (state.data?.categories || []).slice(0, 5).join(' • ') || 'رواسي';
+  return `<section class="sec ring" aria-labelledby="ringT"><div class="sec-head ctr"><p class="eyebrow">من بيت رواسي</p><h2 id="ringT">كل قطعة تدور حول بيتك</h2></div>
+    <div class="orbit"><div class="disc" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs><path id="arcp" d="M500,500 m-455,0 a455,455 0 1,1 910,0 a455,455 0 1,1 -910,0"/></defs><text><textPath href="#arcp" startOffset="100%">${esc((`${s.name || 'متجر رواسي'} • ${sentence} • `).repeat(3))}</textPath></text></svg></div>
+    <img class="hub" src="logo.jpg" alt="">
+    <div class="spin">${list.map((p, k) => `<a class="oi" href="#/p/${encodeURIComponent(p.id)}" style="--a:${(360 / list.length) * k}deg" aria-label="${esc(p.name)}"><span class="ob"><img src="${esc(imgUrl(p.imgs[0]))}" alt="" loading="lazy" decoding="async"></span></a>`).join('')}</div></div>
+  </section>`;
+}
+function wallHtml() {
+  const pool = products().filter((p) => p.imgs?.length);
+  if (pool.length < 9) return '';
+  const rows = [[], [], []];
+  pool.slice(0, 36).forEach((p, n) => rows[n % 3].push(p));
+  return `<section class="sec wall" aria-labelledby="wallT"><div class="sec-head ctr"><p class="eyebrow">معرض رواسي</p><h2 id="wallT">شاشة ما توگف</h2><p class="sec-sub">مرّر فوقها حتى توگف، واضغط أي قطعة حتى تشوفها.</p></div>
+    <div class="wallv"><div class="wallp">${rows.map((r) => `<div class="wr"><div class="wt">${[0, 1].map((copy) => r.map((p) => `<a class="wi" href="#/p/${encodeURIComponent(p.id)}" ${copy ? 'tabindex="-1" aria-hidden="true"' : `aria-label="${esc(p.name)}"`}><img src="${esc(imgUrl(p.imgs[0]))}" alt="" loading="lazy" decoding="async"><span class="wcap">${esc(p.name)}</span></a>`).join('')).join('')}</div></div>`).join('')}</div></div>
+  </section>`;
+}
+
+// البوابة: شاشة بشعار رواسي فوق الصفحة، تنشال وانت تنزل
+let gateRaf = 0;
+let gateFinish = null;
+function setupGate() {
+  if ($('#door')) { if (!$('#gateSpacer') && gateFinish) gateFinish(); return; }
+  if (!gateOpen) return;
+  if (!$('#gateSpacer')) { gateOpen = false; return; }
+  const imgs = heroSlides().slice(0, 5);
+  const s = state.data?.store || {};
+  const door = document.createElement('div');
+  door.className = 'door';
+  door.id = 'door';
+  door.setAttribute('aria-hidden', 'true');
+  door.innerHTML = `<div class="dc"><div class="dlogo">${imgs.map((p, i) => `<img class="${i ? '' : 'on'}" src="${esc(imgUrl(p.imgs[0]))}" alt="">`).join('')}<img class="dmark" src="logo.jpg" alt=""></div>
+    <b class="dname">${esc(s.name || 'متجر رواسي')}</b><small class="dtag">${esc(s.tagline || 'سيراميك وديكور وتحف دينية')}</small></div>
+    <span class="dh"><span>انزل حتى تنفتح</span><i></i></span>`;
+  document.body.appendChild(door);
+  let k = 0;
+  const pics = [...door.querySelectorAll('.dlogo img:not(.dmark)')];
+  const t = pics.length > 1 ? setInterval(() => { pics[k].classList.remove('on'); k = (k + 1) % pics.length; pics[k].classList.add('on'); }, 1800) : 0;
+  const finish = (gateFinish = () => {
+    gateFinish = null;
+    clearInterval(t);
+    removeEventListener('scroll', onScroll);
+    const sp = $('#gateSpacer');
+    const h = sp ? sp.offsetHeight : 0;
+    gateOpen = false;
+    door.remove();
+    if (sp) { sp.remove(); window.scrollBy(0, -h); }
+  });
+  const upd = () => {
+    gateRaf = 0;
+    const sp = $('#gateSpacer');
+    if (!sp) return finish();
+    const run = sp.offsetHeight;
+    const p = Math.max(0, Math.min(1, scrollY / run));
+    door.style.transform = `translate3d(0,${-p * 104}%,0)`;
+    door.style.setProperty('--p', p);
+    if (p >= 1) finish();
+  };
+  const onScroll = () => { if (!gateRaf) gateRaf = requestAnimationFrame(upd); };
+  addEventListener('scroll', onScroll, { passive: true });
+  door.addEventListener('click', () => window.scrollTo({ top: $('#gateSpacer')?.offsetHeight || 0, behavior: 'smooth' }));
+  upd();
+}
+
+// العرض الدوّار: القطعة بالنص كبيرة، والجيران يبيّنون، بالسحب أو الأسهم
+function setupSpotlight() {
+  const feat = $('#feat');
+  if (!feat) return;
+  const slides = [...feat.children];
+  const nav = feat.nextElementSibling;
+  const dots = nav ? [...nav.querySelectorAll('.fdots button')] : [];
+  let cur = -1, want = -1;
+  const pad = () => {
+    const cw = feat.clientWidth;
+    feat.style.paddingInlineStart = Math.max(0, (cw - slides[0].offsetWidth) / 2) + 'px';
+    feat.style.paddingInlineEnd = Math.max(0, (cw - slides[slides.length - 1].offsetWidth) / 2) + 'px';
+  };
+  const nearest = () => {
+    const r = feat.getBoundingClientRect(), mid = r.left + r.width / 2;
+    let best = 0, bd = 1e9;
+    slides.forEach((sl, i) => { const b = sl.getBoundingClientRect(); const d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const mark = (force) => {
+    const b = nearest();
+    if (b === cur && !force) return;
+    cur = b;
+    slides.forEach((sl, i) => sl.classList.toggle('on', i === b));
+    dots.forEach((d, i) => d.setAttribute('aria-current', i === b ? 'true' : 'false'));
+  };
+  const go = (i) => {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    want = i;
+    setTimeout(() => { want = -1; }, 900);
+    const b = slides[i].getBoundingClientRect(), r = feat.getBoundingClientRect();
+    feat.scrollBy({ left: b.left + b.width / 2 - (r.left + r.width / 2), behavior: calm() ? 'auto' : 'smooth' });
+  };
+  nav?.querySelector('.prev')?.addEventListener('click', () => go((want < 0 ? cur : want) - 1));
+  nav?.querySelector('.next')?.addEventListener('click', () => go((want < 0 ? cur : want) + 1));
+  dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
+  let tm = 0;
+  feat.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(() => mark(), 60); }, { passive: true });
+  addEventListener('resize', () => { if (!feat.isConnected) return; pad(); mark(true); });
+  // السحب: أي دفعة قصيرة تحرك قطعة وحدة
+  let drag = null, moved = false;
+  const dirNext = () => { if (slides.length < 2) return -1; const a = slides[0].getBoundingClientRect(), b = slides[1].getBoundingClientRect(); return b.left + b.width / 2 < a.left + a.width / 2 ? -1 : 1; };
+  feat.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; drag = { x: e.clientX, y: e.clientY, s: feat.scrollLeft, id: e.pointerId, from: want < 0 ? cur : want }; moved = false; });
+  feat.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { drag = null; return; }
+      if (Math.abs(dx) > 6) { moved = true; feat.classList.add('dragging'); try { feat.setPointerCapture(e.pointerId); } catch {} }
+    }
+    if (moved) feat.scrollLeft = drag.s - dx;
+  });
+  const end = (e) => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag, was = moved;
+    drag = null;
+    feat.classList.remove('dragging');
+    if (!was) return;
+    const ds = feat.scrollLeft - d.s;
+    go(d.from + (Math.abs(ds) > 30 ? (Math.sign(ds) === dirNext() ? 1 : -1) : 0));
+  };
+  feat.addEventListener('pointerup', end);
+  feat.addEventListener('pointercancel', end);
+  feat.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  pad();
+  mark(true);
+  if (document.fonts?.ready) document.fonts.ready.then(() => { pad(); mark(true); });
+}
+
+// الجدار: قطعة وحدة تضوي كل شوية
+let wallTimer = 0;
+function setupWall() {
+  clearInterval(wallTimer);
+  const view = $('.wallv');
+  if (!view || calm()) return;
+  const spark = () => {
+    if (!view.isConnected) return clearInterval(wallTimer);
+    const r = view.getBoundingClientRect(), mx = r.left + r.width * 0.2, Mx = r.right - r.width * 0.2;
+    const c = [...view.querySelectorAll('.wi:not(.lit)')].filter((b) => { const q = b.getBoundingClientRect(); return q.left > mx && q.right < Mx && q.width > 0; });
+    if (!c.length) return;
+    const b = c[Math.floor(Math.random() * c.length)];
+    b.classList.add('lit');
+    setTimeout(() => b.classList.remove('lit'), 4200);
+  };
+  const run = (on) => { clearInterval(wallTimer); if (on) { spark(); wallTimer = setInterval(spark, 1900); } };
+  if ('IntersectionObserver' in window) new IntersectionObserver((es) => run(es[0].isIntersecting), { threshold: 0.2 }).observe(view);
+}
+
+// التبويب الزجاجي: كبسولة تنزلق للقسم المختار
+let segLast = null;
+function setupSeg() {
+  const box = $('.chips.seg');
+  const ind = box?.querySelector('.seg-ind');
+  if (!box || !ind) return;
+  const place = (anim) => {
+    const a = box.querySelector('.chip.on');
+    if (!a) { ind.style.opacity = 0; return; }
+    const to = { x: a.offsetLeft, y: a.offsetTop, w: a.offsetWidth, h: a.offsetHeight };
+    const from = anim && segLast && !calm() ? segLast : null;
+    ind.style.transition = 'none';
+    const set = (r) => { ind.style.opacity = 1; ind.style.width = r.w + 'px'; ind.style.height = r.h + 'px'; ind.style.transform = `translate(${r.x}px,${r.y}px)`; };
+    set(from || to);
+    if (from) { void ind.offsetWidth; ind.style.transition = ''; set(to); } else { void ind.offsetWidth; ind.style.transition = ''; }
+    segLast = to;
+  };
+  place(true);
+  if (window.ResizeObserver) new ResizeObserver(() => box.isConnected && place(false)).observe(box);
+}
+
+// أصوات ناعمة للأزرار (تنصنع بالمتصفح، بلا ملفات). زر بالزاوية يطفيها ويتذكر.
+function setupSounds() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'calm-btn';
+  btn.setAttribute('aria-label', 'أصوات الأزرار: تشغيل أو إيقاف');
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="w2" d="M18.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="tip">أصوات الأزرار</span>';
+  document.body.appendChild(btn);
+  let on = true, ac = null;
+  try { on = localStorage.getItem('rawasi.sfx') !== 'off'; } catch {}
+  const show = () => btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  show();
+  const ctx = () => { if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ac = new C(); } if (ac.state === 'suspended') ac.resume(); return ac; };
+  const tone = (f1, f2, dur, vol, delay = 0) => {
+    const c = ctx(); if (!c) return;
+    const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f1, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  };
+  const swish = (up) => {
+    const c = ctx(); if (!c) return;
+    const t = c.currentTime, n = Math.floor(c.sampleRate * 0.32), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / n);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = 'bandpass'; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(up ? 500 : 1800, t); f.frequency.exponentialRampToValueAtTime(up ? 1800 : 500, t + 0.3);
+    g.gain.value = 0.05; s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+  };
+  const ui = (k, force) => {
+    if (!on && !force) return;
+    if (k === 'tap') tone(1250, 900, 0.07, 0.035);
+    else if (k === 'select') { tone(660, 0, 0.16, 0.04); tone(990, 0, 0.22, 0.035, 0.07); }
+    else if (k === 'add') { tone(880, 0, 0.12, 0.04); tone(1320, 0, 0.18, 0.035, 0.08); }
+    else if (k === 'open') swish(true);
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    on = !on; show();
+    try { on ? localStorage.removeItem('rawasi.sfx') : localStorage.setItem('rawasi.sfx', 'off'); } catch {}
+    if (on) ui('select');
+  });
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('button, a, label, select, input[type=checkbox]');
+    if (!el || btn.contains(el)) return;
+    if (el.matches('[data-add], .quick, .btn-buy')) ui('add');
+    else if (el.matches('.chip, .catc, .fdots button, .farr')) ui('select');
+    else if (el.matches('.card-media a, .card-name, .ftile, .oi, .wi, .hero-media')) ui('open');
+    else ui('tap');
+  }, true);
+  btn.classList.add('hint');
+  setTimeout(() => btn.classList.remove('hint'), 5000);
 }
 
 // دائرة "شوف" تلحق الماوس فوق صور القطع
@@ -360,7 +624,7 @@ function homeHtml() {
   const heroHtml = `<section class="hero" aria-labelledby="heroTitle">
       <div class="hero-text">
         <h1 id="heroTitle" class="hero-title">${esc(s.tagline || s.name || 'متجر رواسي')}</h1>
-        ${heroWords().length > 1 ? `<p class="hero-swap" aria-hidden="true">قطع <span class="swap" id="swap">${esc(heroWords()[0])}</span> مختارة لبيتك</p>` : ''}
+        ${heroWords().length > 1 ? `<p class="hero-swap" aria-hidden="true">قطع <span class="swap" id="swap">${heroWords().map((w, i) => `<span${i ? '' : ' class="on"'}>${esc(w)}</span>`).join('')}</span> مختارة لبيتك</p>` : ''}
         <p class="hero-tag">${esc(s.about || '')}</p>
         <div class="hero-cta"><a class="btn btn-buy" href="#all" data-scroll="all">تصفّح القطع</a>${s.instagram ? `<a class="btn btn-line" href="https://instagram.com/${esc(s.instagram)}" target="_blank" rel="noopener">${icon('ig', 18)}<span>@${esc(s.instagram)}</span></a>` : ''}</div>
         <p class="hero-meta"><span><b data-count="${available}">${available}</b> قطعة متوفرة</span><span><b data-count="${(d.categories || []).length}">${(d.categories || []).length}</b> أقسام</span>${s.deliveryNote ? `<span>${esc(s.deliveryNote)}</span>` : ''}</p>
@@ -380,7 +644,7 @@ function homeHtml() {
   const allSec = `<section class="sec sec-all" id="all" aria-labelledby="allT">
     <div class="sec-head row"><h2 id="allT">${state.q ? `نتائج "${esc(state.q)}"` : state.cat === 'all' ? 'كل القطع' : esc(state.cat)}</h2><span class="sec-count">${list.length} قطعة</span></div>
     <div class="filters">
-      <div class="chips" role="group" aria-label="الأقسام">
+      <div class="chips seg" role="group" aria-label="الأقسام"><span class="seg-ind" aria-hidden="true"></span>
         <button type="button" class="chip${state.cat === 'all' ? ' on' : ''}" data-cat="all" aria-pressed="${state.cat === 'all'}">الكل <small>${all.length}</small></button>
         ${cats.map((c) => `<button type="button" class="chip${state.cat === c ? ' on' : ''}" data-cat="${esc(c)}" aria-pressed="${state.cat === c}">${esc(c)} <small>${counts[c]}</small></button>`).join('')}
       </div>
@@ -410,20 +674,25 @@ function homeHtml() {
   const catTiles = cats.length > 1 ? `<section class="sec sec-cats" aria-labelledby="catsT"><div class="sec-head"><h2 id="catsT">الأقسام</h2></div><div class="cats">
     ${cats.map((c) => {
       const pick = all.find((p) => p.cat === c && p.imgs?.length && p.status !== 'out') || all.find((p) => p.cat === c && p.imgs?.length);
-      return `<button type="button" class="cat" data-cat="${esc(c)}"><span class="cat-img">${pick ? photo(pick, { cls: 'cat-photo' }) : ''}</span><b>${esc(c)}</b><small>${counts[c]} قطعة</small></button>`;
+      const fan = all.filter((p) => p.cat === c && p.imgs?.length).sort((a, b) => (a.status === 'out') - (b.status === 'out')).slice(0, 3);
+      return `<button type="button" class="cat catc" data-cat="${esc(c)}"><span class="fan">${fan.length ? fan.map((p, n) => `<img class="f${n}" src="${esc(imgUrl(p.imgs[0]))}" alt="" loading="lazy" decoding="async">`).join('') : `<span class="fan-empty">${esc(c.trim()[0] || 'ر')}</span>`}</span><b>${esc(c)}</b><small>${counts[c]} قطعة</small></button>`;
     }).join('')}
   </div></section>` : '';
 
   const mq = cats.length > 1 ? `<div class="mq" aria-hidden="true"><div>${[0, 1].map(() => cats.map((c) => `<span>${esc(c)}</span><i>✦</i>`).join('')).join('')}</div></div>` : '';
   if (browsing) return allSec;
   return [
+    gateOpen ? '<div class="gate-spacer" id="gateSpacer" aria-hidden="true"></div>' : '',
     heroHtml,
     mq,
+    spotlightHtml(),
     catTiles,
     drop.length ? section('drop', esc(d.drop.name || 'النزلة الحالية'), d.drop.endsAt && countdown(d.drop.endsAt) ? `تنتهي بعد ${countdown(d.drop.endsAt)}. الحجز حسب الأسبقية.` : 'كمية محدودة، والحجز حسب الأسبقية.', grid(drop)) : '',
     fresh.length >= 3 ? section('new', 'وصل حديثاً', '', rail(fresh)) : '',
     hot.length >= 3 ? section('hot', 'الأكثر طلباً', 'القطع اللي يكثر عليها الطلب', rail(hot)) : '',
+    orbitHtml(),
     allSec,
+    wallHtml(),
     steps,
   ].join('');
 }
@@ -466,6 +735,10 @@ function renderMain() {
   if (!state.data) return;
   main.innerHTML = homeHtml() + footerHtml();
   enhance();
+  setupGate();
+  setupSpotlight();
+  setupWall();
+  setupSeg();
 }
 
 function renderAll() {
@@ -975,6 +1248,7 @@ function bind() {
   });
 
   setupCursor();
+  setupSounds();
   window.addEventListener('hashchange', onRoute);
   // نحدّث الكميات لما يرجع الزبون للصفحة، وكل دقيقتين وهو فاتحها.
   document.addEventListener('visibilitychange', () => {
