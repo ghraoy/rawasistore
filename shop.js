@@ -513,7 +513,7 @@ function checkoutHtml() {
       <p class="form-err" id="coErr" role="alert" hidden></p>
       ${state.data.store.orderUrl
         ? `<button class="btn btn-buy wide" type="submit" id="coBtn">${icon('check', 18)}<span>ثبّت الطلب</span></button>
-      <p class="hint">طلبك يوصلنا مباشرة وينحجز إلك، ونتواصل وياك على رقمك حتى نأكده.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>`
+      <p class="hint">طلبك يوصلنا مباشرة وينحجز إلك، ونجهّز رسالته حتى ترسلها لنا بدايركت الانستقرام بضغطة.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>`
         : `<button class="btn btn-buy wide" type="submit">${icon('ig', 18)}<span>جهّز رسالة الحجز</span></button>
       <p class="hint">الحجز يتم بدايركت الانستقرام. نجهّز لك رسالة فيها قطعك ومعلوماتك، وأنت ترسلها لنا.${state.data.store.dmHours ? ' ' + esc(state.data.store.dmHours) + '.' : ''}</p>`}
     </form>
@@ -559,9 +559,10 @@ function doneHtml() {
       <p>انحجزت القطع إلك. راح نتواصل وياك على رقم <b dir="ltr">${esc(o.phone)}</b> حتى نأكد الطلب ونرتب التوصيل.</p>
       ${o.changed?.length ? `<p class="warn">تعدّلت كمية: ${esc(o.changed.join('، '))} حسب المتوفر.</p>` : ''}
       <div class="sum"><div class="sum-total"><span>المجموع مع التوصيل</span><b>${money(o.total)}</b></div></div>
+      <a class="btn btn-buy wide dm-big" href="https://ig.me/m/${esc(s.instagram || 'rawaas_y')}" target="_blank" rel="noopener" data-dm>${icon('ig', 20)}<span>أرسل الطلب بدايركت @${esc(s.instagram || 'rawaas_y')}</span></a>
+      <p class="hint">${o.copied ? 'رسالة طلبك منسوخة جاهزة.' : 'نسخنا رسالة طلبك.'} اضغط الزر، ينفتح الدايركت مالنا بالانستقرام، والصق الرسالة (اضغط مطوّلاً ← لصق) وأرسلها.</p>
       <pre class="order-text" tabindex="0">${esc(o.text)}</pre>
-      <p class="hint">${esc(s.orderNote || '')} إذا تحب تتواصل ويانا أسرع، راسلنا بالدايركت.</p>
-      <div class="send-row"><a class="btn btn-line" href="https://ig.me/m/${esc(s.instagram || 'rawaas_y')}" target="_blank" rel="noopener">${icon('ig', 18)}<span>@${esc(s.instagram || 'rawaas_y')}</span></a><button type="button" class="btn-text" data-close>رجوع للمتجر</button></div>
+      <div class="send-row"><button type="button" class="btn-text" data-copy>${icon('copy', 18)}<span>انسخ الرسالة مرة ثانية</span></button><button type="button" class="btn-text" data-close>رجوع للمتجر</button></div>
     </div>
   </div>`;
   }
@@ -831,6 +832,7 @@ function bind() {
     const text = orderText(buyer, ref);
     const url = state.data.store.orderUrl;
     if (url) {
+      const copiedEarly = await copy(text);
       const btn = $('#coBtn');
       if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'جاري الإرسال…'; }
       try {
@@ -838,7 +840,9 @@ function bind() {
         const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ref, items, website: buyer.website || '', customer: { name: buyer.name, phone, gov: buyer.gov, address: buyer.address, ig: buyer.ig, note: buyer.note } }) });
         const r = await res.json();
         if (!r.ok) throw Object.assign(new Error(r.error || 'ما وصل الطلب'), { shown: true });
-        lastOrder = { sent: true, ref, no: r.no, total: r.total, changed: r.changed || [], phone, text, at: new Date().toISOString() };
+        const text2 = text.replace(`(${ref})`, `(${ref}) — رقم الطلب #${r.no}`);
+        const copied2 = (await copy(text2)) || copiedEarly;
+        lastOrder = { sent: true, ref, no: r.no, total: r.total, changed: r.changed || [], phone, text: text2, copied: copied2, at: new Date().toISOString() };
         const hist = read(LS.orders, []);
         hist.unshift({ ref, no: r.no, at: lastOrder.at, total: r.total });
         write(LS.orders, hist.slice(0, 20));
